@@ -1,95 +1,52 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+'use client';
 
-export default function Home() {
+import Link from 'next/link';
+
+export default function HomePage() {
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>src/app/page.tsx</code>.
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+    <main className="page-shell">
+      <section className="hero-card">
+        <span className="eyebrow">Next.js + MCAP</span>
+        <h1>把这个项目改造成一个可直接演示的 MCAP 示例站点</h1>
+        <p className="hero-copy">
+          现在的仓库以 MCAP 为主线：你可以直接下载示例文件、查看项目用途，并把它继续扩展成机器人日志、
+          传感器录包或 Foxglove 调试用的小型 demo。
+        </p>
 
-        <div className={styles.ctas}>
+        <div className="button-row">
+          <Link className="primary-link" href="/viewer">
+            打开 Viewer
+          </Link>
+          <Link className="primary-link" href="/download">
+            打开 MCAP 下载页
+          </Link>
           <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
+            className="ghost-link"
+            href="https://mcap.dev/spec"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noreferrer"
           >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
+            查看 MCAP 规范
           </a>
         </div>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </section>
+
+      <section className="info-grid">
+        <article className="info-card">
+          <h2>本地上传解析</h2>
+          <p>第一版 viewer 已经可以读取本地 `.mcap` 文件，并展示基础元数据和 topic 列表。</p>
+        </article>
+
+        <article className="info-card">
+          <h2>示例下载</h2>
+          <p>服务端实时生成一个 `.mcap` 文件，包含 header、schema、channel、messages 和 summary。</p>
+        </article>
+
+        <article className="info-card">
+          <h2>前端入口清晰</h2>
+          <p>现在已经有下载页和 viewer，两条主线都围绕后续的 Foxglove 风格 demo 展开。</p>
+        </article>
+      </section>
+    </main>
   );
 }
