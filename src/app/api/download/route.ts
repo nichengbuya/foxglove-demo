@@ -17,7 +17,7 @@ function createMcapResponse(fileName: string): Response {
 }
 
 export async function GET(): Promise<Response> {
-  return createMcapResponse('demo-joint-states.mcap');
+  return createMcapResponse('demo-robot.mcap');
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

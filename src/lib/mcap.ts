@@ -154,77 +154,126 @@ function buildFooter(summaryStart: bigint, summaryOffsetStart: bigint): Buffer {
   );
 }
 
-export function buildSampleMcap(): Buffer {
-  const schemaContent = Buffer.from(
-    JSON.stringify(
-      {
-        title: 'JointState',
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          position: { type: 'number' },
-          velocity: { type: 'number' },
-        },
-        required: ['name', 'position', 'velocity'],
-      },
-      null,
-      2,
-    ),
+function jsonSchema(title: string, properties: Record<string, { type: string }>): Buffer {
+  return Buffer.from(
+    JSON.stringify({ title, type: 'object', properties }, null, 2),
     'utf8',
   );
+}
 
+/**
+ * Build a small multi-topic demo MCAP describing a robot driving in a circle:
+ *   /robot/pose           Pose2D    (x, y, theta)  – 10 Hz
+ *   /robot/joint_states   JointState(name, position, velocity) – 10 Hz
+ *   /sensors/temperature  Temperature(celsius)     – 2 Hz
+ * All messages are JSON encoded so the browser viewer can decode them directly.
+ */
+export function buildSampleMcap(): Buffer {
   const header = buildHeader('demo.mcap.example', 'my-app/nextjs-demo');
-  const schema = buildSchema(1, 'demo.JointState', 'jsonschema', schemaContent);
-  const channel = buildChannel(1, 1, '/demo/joint_states', 'json', {
-    frame: 'base_link',
-    unit: 'radian',
-  });
 
-  const baseTime = 1742947200000000000n;
-  const samples = [
-    { name: 'joint_1', position: 0.12, velocity: 0.4 },
-    { name: 'joint_2', position: 0.48, velocity: 0.32 },
-    { name: 'joint_3', position: 0.91, velocity: 0.18 },
+  const schemas = [
+    buildSchema(1, 'demo.Pose2D', 'jsonschema', jsonSchema('Pose2D', {
+      x: { type: 'number' },
+      y: { type: 'number' },
+      theta: { type: 'number' },
+    })),
+    buildSchema(2, 'demo.JointState', 'jsonschema', jsonSchema('JointState', {
+      name: { type: 'string' },
+      position: { type: 'number' },
+      velocity: { type: 'number' },
+    })),
+    buildSchema(3, 'demo.Temperature', 'jsonschema', jsonSchema('Temperature', {
+      celsius: { type: 'number' },
+    })),
   ];
 
-  const messages = samples.map((sample, index) =>
-    buildMessage({
-      channelId: 1,
-      sequence: index + 1,
-      logTime: baseTime + BigInt(index) * 1_000_000_000n,
-      publishTime: baseTime + BigInt(index) * 1_000_000_000n,
-      data: Buffer.from(JSON.stringify(sample), 'utf8'),
-    }),
-  );
+  const channels = [
+    buildChannel(1, 1, '/robot/pose', 'json', { frame: 'odom' }),
+    buildChannel(2, 2, '/robot/joint_states', 'json', { frame: 'base_link', unit: 'radian' }),
+    buildChannel(3, 3, '/sensors/temperature', 'json', { unit: 'celsius' }),
+  ];
+
+  const baseTime = 1742947200000000000n;
+  const dtNs = 100_000_000n; // 100ms -> 10Hz
+  const poseCount = 60;
+
+  const messages: Buffer[] = [];
+  const channelCounts = new Map<number, bigint>([
+    [1, 0n],
+    [2, 0n],
+    [3, 0n],
+  ]);
+  const minTime = baseTime;
+  let maxTime = baseTime;
+
+  const pushMessage = (channelId: number, seq: number, time: bigint, payload: unknown) => {
+    messages.push(
+      buildMessage({
+        channelId,
+        sequence: seq,
+        logTime: time,
+        publishTime: time,
+        data: Buffer.from(JSON.stringify(payload), 'utf8'),
+      }),
+    );
+    channelCounts.set(channelId, (channelCounts.get(channelId) ?? 0n) + 1n);
+    if (time > maxTime) maxTime = time;
+  };
+
+  for (let i = 0; i < poseCount; i += 1) {
+    const time = baseTime + BigInt(i) * dtNs;
+    const secs = i * 0.1;
+    // Pose: robot driving a circle of radius 3.
+    pushMessage(1, i + 1, time, {
+      x: Number((3 * Math.cos(secs * 0.4)).toFixed(4)),
+      y: Number((3 * Math.sin(secs * 0.4)).toFixed(4)),
+      theta: Number((secs * 0.4).toFixed(4)),
+    });
+    // Joint state: sinusoidal position/velocity.
+    pushMessage(2, i + 1, time, {
+      name: 'joint_1',
+      position: Number(Math.sin(secs).toFixed(4)),
+      velocity: Number(Math.cos(secs).toFixed(4)),
+    });
+    // Temperature at 2Hz (every 5th pose tick).
+    if (i % 5 === 0) {
+      pushMessage(3, Math.floor(i / 5) + 1, time, {
+        celsius: Number((25 + 2 * Math.sin(secs * 0.5)).toFixed(4)),
+      });
+    }
+  }
 
   const dataEnd = buildDataEnd();
   const statistics = buildStatistics({
     messageCount: BigInt(messages.length),
-    schemaCount: 1,
-    channelCount: 1,
-    messageStartTime: baseTime,
-    messageEndTime: baseTime + BigInt(messages.length - 1) * 1_000_000_000n,
-    channelMessageCounts: [[1, BigInt(messages.length)]],
+    schemaCount: schemas.length,
+    channelCount: channels.length,
+    messageStartTime: minTime,
+    messageEndTime: maxTime,
+    channelMessageCounts: Array.from(channelCounts.entries()),
   });
 
-  const leadingSections = [MAGIC_BYTES, header, schema, channel, ...messages, dataEnd];
+  const leadingSections = [MAGIC_BYTES, header, ...schemas, ...channels, ...messages, dataEnd];
   const leadingSize = leadingSections.reduce((sum, section) => sum + section.length, 0);
+
+  // Summary section: re-emit schemas + channels grouped, then statistics.
+  const schemasLength = schemas.reduce((sum, s) => sum + s.length, 0);
+  const channelsLength = channels.reduce((sum, c) => sum + c.length, 0);
 
   const summaryStart = BigInt(leadingSize);
   const summarySchemaStart = summaryStart;
-  const summaryChannelStart = summarySchemaStart + BigInt(schema.length);
-  const summaryStatsStart = summaryChannelStart + BigInt(channel.length);
+  const summaryChannelStart = summarySchemaStart + BigInt(schemasLength);
+  const summaryStatsStart = summaryChannelStart + BigInt(channelsLength);
 
-  const summarySections = [schema, channel, statistics];
+  const summarySections = [...schemas, ...channels, statistics];
   const summaryOffsets = [
-    buildSummaryOffset(OPCODES.schema, summarySchemaStart, BigInt(schema.length)),
-    buildSummaryOffset(OPCODES.channel, summaryChannelStart, BigInt(channel.length)),
+    buildSummaryOffset(OPCODES.schema, summarySchemaStart, BigInt(schemasLength)),
+    buildSummaryOffset(OPCODES.channel, summaryChannelStart, BigInt(channelsLength)),
     buildSummaryOffset(OPCODES.statistics, summaryStatsStart, BigInt(statistics.length)),
   ];
 
   const summaryOffsetStart =
-    summaryStart +
-    BigInt(summarySections.reduce((sum, section) => sum + section.length, 0));
+    summaryStart + BigInt(summarySections.reduce((sum, section) => sum + section.length, 0));
   const footer = buildFooter(summaryStart, summaryOffsetStart);
 
   return Buffer.concat([

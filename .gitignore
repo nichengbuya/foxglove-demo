@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# MCAP sample recordings — large binary data, generated locally (see README.md).
+# Do NOT commit these.
+*.mcap
